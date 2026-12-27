@@ -123,7 +123,7 @@ function block(b){
   if(b.k==='p'||b.k==='big')return el('p',b.k==='big'?'big':'',b.t);
   if(b.k==='note')return el('p','note',b.t);
   if(b.k==='sum'){const d=el('div','sum');d.append(el('b','','3줄요약'));const o=el('ol');for(const t of b.items||[])o.append(el('li','',t));d.append(o);return d}
-  if(b.k==='see'){if(!safeUrl(b.u))return null;const d=el('p','see'),a=link(b.u,/(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(b.u).hostname)?'유튜브로 보기':b.b==='원본 글 보기'?b.b:'실제 장면 보기');d.append(a,el('span','',b.t));if(b.by)d.append(el('small','',b.by));return d}
+  if(b.k==='see'){if(!safeUrl(b.u))return null;const d=link(b.u,' ');d.className='see';d.replaceChildren(el('b','',/(^|\.)(youtube\.com|youtu\.be)$/.test(new URL(b.u).hostname)?'유튜브로 보기':b.b==='원본 글 보기'?b.b:'실제 장면 보기'),el('span','',b.t));if(b.by)d.append(el('small','',b.by));return d}
   const f=el('figure');
   if(b.k==='scene'){if(!b.items?.length)return null;f.innerHTML=scene(b)}
   else if(b.k==='art'){const i=el('img');i.alt=b.alt||b.cap||'';simsim.img('art:'+b.id).then(u=>i.src=u);f.append(i)}

@@ -174,11 +174,11 @@ async function answer(id){
   simsim.watch(now()+WAITMS);
   setTimeout(()=>{if(jobs.delete(id))refresh()},WAITMS);
 }
-// 답글이 도착한 댓글은 기다림을 끝낸다
-function settle(){for(const id of [...jobs.keys()])if(hasReply(id))jobs.delete(id);if(!jobs.size)simsim.unwatch()}
+// 답글이 다 도착한 댓글은 기다림을 끝낸다. 먼저 온 짧은 답글 뒤에 찾아보고 쓴 답글이 더 올 수 있다
+function settle(){for(const id of [...jobs.keys()])if(S.cm.get(id)?.st==='ok')jobs.delete(id);if(!jobs.size)simsim.unwatch()}
 // 앱을 다시 열었거나 뒤늦게 보내진 댓글도 이어서 기다린다
 function track(){if(simsim.wake!=='ok'&&simsim.wake)return;let n=0;
-  for(const c of S.cm.values()){const left=c.at+WAITMS-now();if(c.me&&c.st==='wait'&&left>0&&!jobs.has(c.id)&&!failed.has(c.id)&&!hasReply(c.id)&&!simsim.pending('cmt/'+c.id)){jobs.set(c.id,c.p);n++;simsim.watch(c.at+WAITMS);setTimeout(()=>{if(jobs.delete(c.id))refresh()},left)}}
+  for(const c of S.cm.values()){const left=c.at+WAITMS-now();if(c.me&&c.st==='wait'&&left>0&&!jobs.has(c.id)&&!failed.has(c.id)&&!simsim.pending('cmt/'+c.id)){jobs.set(c.id,c.p);n++;simsim.watch(c.at+WAITMS);setTimeout(()=>{if(jobs.delete(c.id))refresh()},left)}}
   if(n)refresh()}
 // 시간이 된 답글을 하나씩 보여준다.
 function reveal(){clearTimeout(revealTimer);const n=now(),f=[...S.cm.values()].map(c=>c.at).filter(t=>t>n);if(f.length)revealTimer=setTimeout(refresh,Math.min(...f)-n+20)}
@@ -344,6 +344,11 @@ let ask=null;const inst=()=>{$('inst').hidden=!ask};
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;inst()});
 $('inst').onclick=()=>{ask?.prompt();ask=null;inst()};
 addEventListener('appinstalled',()=>toast('설치됨. 앱 목록에서 심심이를 열어줘'));
-navigator.serviceWorker?.register('sw.js');
+// 새 화면이 나오면 읽는 중이 아닐 때 스스로 바꿔 끼운다
+const sw=navigator.serviceWorker,born=now();let newer=false;
+const renew=()=>{if(newer&&!jobs.size&&!$('c').value&&(document.hidden||now()-born<8000||!$('vList').hidden&&scrollY<200)){newer=false;location.reload()}};
+if(sw?.controller)sw.addEventListener('controllerchange',()=>{newer=true;renew()});
+sw?.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(document.hidden)renew();else r.update().catch(()=>{})})).catch(()=>{});
+addEventListener('hashchange',()=>setTimeout(renew,50));
 start();
 }
