@@ -28,7 +28,7 @@ const simsim=(()=>{
   async function call(body,ms=60000){
     const c=new AbortController,t=setTimeout(()=>c.abort(),ms);
     try{const r=await fetch(conn.u,{method:'POST',body:JSON.stringify({k:conn.k,...body}),redirect:'follow',credentials:'omit',signal:c.signal});
-      const j=JSON.parse(await r.text());if(!j.ok)throw Object.assign(Error(j.why||j.code),{code:j.code});return j}finally{clearTimeout(t)}}
+      const j=JSON.parse(await r.text());if(!j.ok||body.a==='sync'&&!Array.isArray(j.packs))throw Object.assign(Error(j.why||j.code||j.error||'답 모양이 다름'),{code:j.code||'old'});return j}finally{clearTimeout(t)}}
   // 받은 변경을 합친다. d는 문서 전체(나중 것이 남음), patch는 바뀐 칸만.
   async function apply(ops){
     const next=new Map;
@@ -63,7 +63,7 @@ const simsim=(()=>{
   }
   function sync(){
     if(busy){again=true;return busy}
-    return busy=once().then(n=>{state='ok';return n},e=>{state=e.code==='key'?'key':'off';throw e}).finally(()=>{busy=null;simsim.onstate?.();if(again){again=false;soon(200)}});
+    return busy=once().then(n=>{state='ok';return n},e=>{state=e.code==='key'||e.code==='old'?e.code:'off';throw e}).finally(()=>{busy=null;simsim.onstate?.();if(again){again=false;soon(200)}});
   }
   const soon=ms=>{clearTimeout(timer);timer=setTimeout(()=>sync().catch(()=>{}),ms)};
 

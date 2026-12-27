@@ -287,9 +287,10 @@ const moreSeen=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!$
 
 async function start(){
   drawConn();simsim.onstate=()=>{drawConn();drawStat()};
+  if(window.top!==window){framed();return}
   if(!simsim.conn)return setup();
   visit();route();
-  try{db=await simsim.start()}catch(e){console.warn('start',e?.code,e?.message);$('stat').replaceChildren(el('span','',simsim.state==='key'?'연결이 풀렸음. 설정에서 다시 연결해줘':'글을 불러오지 못함. 연결 확인하고 다시 해줘'));const b=el('button','retry','다시 시도');b.onclick=()=>location.reload();$('stat').append(b);return}
+  try{db=await simsim.start()}catch(e){console.warn('start',e?.code,e?.message);$('stat').replaceChildren(el('span','',simsim.state==='key'?'연결 열쇠가 맞지 않음. 연결 화면을 다시 열어줘':simsim.state==='old'?'구글 통로 코드가 이 앱과 다름. 받은 통로 코드로 바꿔 다시 배포해줘':'글을 불러오지 못함. 연결 확인하고 다시 해줘'));const b=el('button','retry','다시 시도');b.onclick=()=>location.reload();$('stat').append(b);return}
   const late=setTimeout(()=>{if(!S.ready.idx)$('stat').textContent='글을 불러오는 데 오래 걸림. 연결을 확인해줘'},10000);
   const dead=()=>{lost=true;$('stat').textContent='게시판 연결이 끊겼음. 새로고침을 눌러줘'};
   const ok=(k,s)=>{if(!s.metadata.fromCache&&!S.ready[k]){S.ready[k]=true;if(k==='idx'){clearTimeout(late);known??=new Set(S.idx.keys());route()}pump()}};
@@ -307,6 +308,11 @@ function drawConn(){
   const b=$('cb');b.replaceChildren(el('p','p',!simsim.conn?'아직 연결 안 됨':simsim.state==='key'?'연결이 풀렸음. 연결 주소를 다시 넣어줘':simsim.last?'내 구글 드라이브와 연결됨. 마지막으로 맞춘 시각 '+hhmm(new Date(simsim.last)):'연결 확인 중'));
   if(simsim.conn&&simsim.state!=='key'){b.append(el('p','p','새 글과 답글은 하루 네 번 들어옴. 다음은 '+simsim.next()))}
   const o=simsim.old();if(o){const a=el('a','','원래 게시판 열기');a.href=o;a.target='_blank';a.rel='noopener noreferrer';const p=el('p','p','답글을 바로 받고 싶을 때는 ');p.append(a);b.append(p)}
+}
+// 다른 페이지 안에 갇혀 열리면 기록이 따로 저장되니, 창 전체로 다시 열게 한다
+function framed(){
+  document.body.dataset.setup='';$('setup').hidden=false;$('cf2').hidden=true;const c=simsim.conn,a=el('a','go','창 전체로 열기');
+  a.href=location.pathname+(c?'#u='+encodeURIComponent(c.u)+'&k='+c.k:'');a.target='_top';a.style.cssText='display:inline-block;padding:12px 24px;text-decoration:none';$('setup').append(a);
 }
 function setup(){
   document.body.dataset.setup='';const o=simsim.old();
