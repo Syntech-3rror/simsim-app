@@ -139,7 +139,7 @@ function drawComments(){
     const h=el('b','',(re?'ㄴ ':'')+(c.me?'나':c.n));if(c.up>0)h.append(el('i','','추천 '+fmt(c.up)));l.append(h,el('p','',c.t));
     const s=el('small');for(const x of c.src||[])s.append(link(x.u,'출처: '+x.t));if(c.at)s.append(el('span','',when(c.at)));
     if(!c.me||re){const b=el('button','','답글');b.onclick=()=>{toId=c.id;drawTo();$('c').focus()};if(!c.me)s.append(b)}
-    if(c.me&&c.st!=='ok'&&![...S.cm.values()].some(x=>x.to===c.id&&!x.me))s.append(el('span','','답글 '+simsim.next()+' 보충 때'));
+    if(c.me&&c.st!=='ok'&&!jobs.has(c.id)&&!hasReply(c.id)&&(failed.has(c.id)||now()-c.at>3000)){if(simsim.wake==='none')s.append(el('span','','답글 '+simsim.next()+' 보충 때'));else{const b=el('button','retry','답글 다시 받기');b.onclick=()=>answer(c.id);s.append(b)}}
     l.append(s);return l};
   const rows=[];for(const t of ts){rows.push(row(t,false));for(const k of t.kids)rows.push(row(k,true))}
   $('list').replaceChildren(...rows);$('ch').textContent='댓글 '+n;
@@ -159,8 +159,27 @@ $('f').onsubmit=async e=>{
   answer(id)};
 const putC=c=>{const{id,fresh,...d}=c;return save('cmt/'+id,()=>clone(d))};
 let line=Promise.resolve();
-// 답글은 정해진 시각에 도는 작업이 달아 준다.
-function answer(id){jobs.delete(id);refresh();toast('댓글 남김. 답글은 다음 보충 때 달림: '+simsim.next())}
+// 답글: 댓글을 바로 보내면 통로가 답글 작업을 깨운다. 답글이 올 때까지 자주 확인한다.
+const WAITMS=8*6e4,failed=new Set,hasReply=id=>[...S.cm.values()].some(x=>x.to===id&&!x.me);
+async function answer(id){
+  const c=S.cm.get(id),first=c.st==='wait'&&now()-c.at<20000&&!failed.has(id);
+  jobs.set(id,c.p);failed.delete(id);refresh();
+  try{
+    if(!first){c.st='wait';await putC(c)} // 다시 보내면 통로가 한 번 더 깨운다
+    await simsim.sync();
+    // 보내는 중에 다른 확인이 먼저 돌고 있었으면 한 번 더 보낸다
+    if(simsim.pending('cmt/'+id))await simsim.sync();
+  }catch{jobs.delete(id);refresh();toast('댓글은 저장됨. 인터넷이 되면 보낼게');return}
+  if(simsim.wake!=='ok'){jobs.delete(id);failed.add(id);refresh();toast(simsim.wake==='none'?'댓글 남김. 답글은 다음 보충 때 달림: '+simsim.next():'답글 부르기 실패. 답글 다시 받기를 눌러줘');return}
+  simsim.watch(now()+WAITMS);
+  setTimeout(()=>{if(jobs.delete(id))refresh()},WAITMS);
+}
+// 답글이 도착한 댓글은 기다림을 끝낸다
+function settle(){for(const id of [...jobs.keys()])if(hasReply(id))jobs.delete(id);if(!jobs.size)simsim.unwatch()}
+// 앱을 다시 열었거나 뒤늦게 보내진 댓글도 이어서 기다린다
+function track(){if(simsim.wake!=='ok'&&simsim.wake)return;let n=0;
+  for(const c of S.cm.values()){const left=c.at+WAITMS-now();if(c.me&&c.st==='wait'&&left>0&&!jobs.has(c.id)&&!failed.has(c.id)&&!hasReply(c.id)&&!simsim.pending('cmt/'+c.id)){jobs.set(c.id,c.p);n++;simsim.watch(c.at+WAITMS);setTimeout(()=>{if(jobs.delete(c.id))refresh()},left)}}
+  if(n)refresh()}
 // 시간이 된 답글을 하나씩 보여준다.
 function reveal(){clearTimeout(revealTimer);const n=now(),f=[...S.cm.values()].map(c=>c.at).filter(t=>t>n);if(f.length)revealTimer=setTimeout(refresh,Math.min(...f)-n+20)}
 
@@ -286,7 +305,7 @@ $('rnd').onclick=()=>{const u=unreadOf(posts(),S.rec,T);if(!u.length)return toas
 const moreSeen=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!$('more').hidden){limit+=40;drawList()}},{rootMargin:'600px'});moreSeen.observe($('more'));
 
 async function start(){
-  drawConn();simsim.onstate=()=>{drawConn();drawStat()};
+  drawConn();simsim.onstate=()=>{drawConn();drawStat();track()};
   if(window.top!==window){framed();return}
   if(!simsim.conn)return setup();
   visit();route();
@@ -297,7 +316,7 @@ async function start(){
   let off=[];listen=()=>{for(const f of off)try{f()}catch{}off=[
   db.collection('idx').onSnapshot(s=>{for(const d of s.docChanges()){if(d.type==='removed')S.idx.delete(d.doc.id);else if(!pend['idx/'+d.doc.id])S.idx.set(d.doc.id,{tags:[],...d.doc.data(),id:d.doc.id})}ok('idx',s);refresh()},dead),
   db.collection('rec').onSnapshot(s=>{for(const d of s.docChanges()){if(pend['rec/'+d.doc.id])continue;if(d.type==='removed')delete S.rec[d.doc.id];else S.rec[d.doc.id]=clone(d.doc.data())}retaste();ok('rec',s);refresh()},dead),
-  db.collection('cmt').onSnapshot(s=>{for(const d of s.docChanges()){if(pend['cmt/'+d.doc.id])continue;if(d.type==='removed')S.cm.delete(d.doc.id);else S.cm.set(d.doc.id,{...clone(d.doc.data()),id:d.doc.id,fresh:S.cm.get(d.doc.id)?.fresh})}refresh()},dead),
+  db.collection('cmt').onSnapshot(s=>{for(const d of s.docChanges()){if(pend['cmt/'+d.doc.id])continue;if(d.type==='removed')S.cm.delete(d.doc.id);else S.cm.set(d.doc.id,{...clone(d.doc.data()),id:d.doc.id,fresh:S.cm.get(d.doc.id)?.fresh??d.doc.data().at>now()-6e4})}settle();refresh()},dead),
   db.doc('meta/taste').onSnapshot(s=>{if(!pend['meta/taste']&&s.exists)S.taste={hint:{},allow:{},wants:[],...clone(s.data())};retaste();ok('taste',s);refresh()},dead),
   db.doc('meta/skip').onSnapshot(s=>{if(!pend['meta/skip'])S.skip=s.exists?clone(s.data()):{};ok('skip',s)},dead),
   db.doc('meta/ui').onSnapshot(s=>{if(!pend['meta/ui']&&s.exists)setTheme(s.data().theme)},()=>{})]};listen();
@@ -306,7 +325,7 @@ async function start(){
 // ---- 연결: 통로 주소와 열쇠는 이 기기에만 저장한다
 function drawConn(){
   const b=$('cb');b.replaceChildren(el('p','p',!simsim.conn?'아직 연결 안 됨':simsim.state==='key'?'연결이 풀렸음. 연결 주소를 다시 넣어줘':simsim.last?'내 구글 드라이브와 연결됨. 마지막으로 맞춘 시각 '+hhmm(new Date(simsim.last)):'연결 확인 중'));
-  if(simsim.conn&&simsim.state!=='key'){b.append(el('p','p','새 글과 답글은 하루 네 번 들어옴. 다음은 '+simsim.next()))}
+  if(simsim.conn&&simsim.state!=='key'){b.append(el('p','p','답글은 댓글을 달면 만들기 시작하고, 새 글은 하루 네 번 들어옴. 다음은 '+simsim.next()))}
   const o=simsim.old();if(o){const a=el('a','','원래 게시판 열기');a.href=o;a.target='_blank';a.rel='noopener noreferrer';const p=el('p','p','답글을 바로 받고 싶을 때는 ');p.append(a);b.append(p)}
 }
 // 다른 페이지 안에 갇혀 열리면 기록이 따로 저장되니, 창 전체로 다시 열게 한다

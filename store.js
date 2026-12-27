@@ -24,7 +24,7 @@ const simsim=(()=>{
   async function put(list){await write('docs',list);for(const[p,v]of list)if(!p.startsWith('post/'))mem.set(p,v)}
 
   // 통로와 맞추기
-  let last=0,busy=null,again=false,timer=0,state='wait',cfg={imgs:{},cats:[]};
+  let last=0,busy=null,again=false,timer=0,state='wait',wake='',watchEnd=0,watchTimer=0,cfg={imgs:{},cats:[]};
   async function call(body,ms=60000){
     const c=new AbortController,t=setTimeout(()=>c.abort(),ms);
     try{const r=await fetch(conn.u,{method:'POST',body:JSON.stringify({k:conn.k,...body}),redirect:'follow',credentials:'omit',signal:c.signal});
@@ -48,6 +48,7 @@ const simsim=(()=>{
     const r=await call({a:'sync',since:Math.max(0,kv.since-2*864e5),rev:kv.rev,changes:out});
     const sent=[];for(const p in out){const v=mem.get(p);if(v.t===out[p].t)sent.push([p,{t:v.t,d:v.d}])}
     if(sent.length)await put(sent);
+    if(r.wake)wake=r.wake;else if(sent.some(([p,v])=>v.d.me&&v.d.st==='wait'))wake='none';
     if(r.mine)await apply(Object.entries(r.mine).map(([p,v])=>({p,t:v.t,d:v.d})));
     kv.rev=r.rev;last=Date.now();
     const have=new Set(kv.have),fresh=r.packs.filter(p=>!have.has(p.id)).sort((a,b)=>a.at-b.at);let n=0;
@@ -66,6 +67,12 @@ const simsim=(()=>{
     return busy=once().then(n=>{state='ok';return n},e=>{state=e.code==='key'||e.code==='old'?e.code:'off';throw e}).finally(()=>{busy=null;simsim.onstate?.();if(again){again=false;soon(200)}});
   }
   const soon=ms=>{clearTimeout(timer);timer=setTimeout(()=>sync().catch(()=>{}),ms)};
+
+  // 답글을 기다리는 동안만 자주 확인한다. 화면을 끄면 쉬고, 다시 켜면 이어서 본다.
+  function watch(until){watchEnd=Math.max(watchEnd,until);clearTimeout(watchTimer);
+    if(Date.now()>watchEnd||document.hidden)return;
+    watchTimer=setTimeout(()=>sync().catch(()=>{}).finally(()=>watch(0)),5000)}
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()<watchEnd)sync().catch(()=>{}).finally(()=>watch(0))});
 
   // 화면 코드가 쓰는 db 모양
   const snap=(p,v)=>({id:p.split('/')[1],exists:!!v,data:()=>v&&v.d});
@@ -89,7 +96,7 @@ const simsim=(()=>{
     if(!urls.has(k))urls.set(k,URL.createObjectURL(b));return urls.get(k);
   }
   const TIMES=[[7,41],[12,41],[18,41],[23,0]];
-  return{take,img,sync,get conn(){return conn},get state(){return state},get last(){return last},
+  return{take,img,sync,watch,unwatch(){watchEnd=0;clearTimeout(watchTimer)},get wake(){return wake},pending:p=>!!mem.get(p)?.q,get conn(){return conn},get state(){return state},get last(){return last},
     // 한국 시간으로 다음 보충 시각
     next(){const k=new Date(Date.now()+9*36e5),m=k.getUTCHours()*60+k.getUTCMinutes(),t=TIMES.find(([h,n])=>h*60+n>m)||TIMES[0];return(t[0]<12?'아침 ':t[0]<17?'낮 ':t[0]<21?'저녁 ':'밤 ')+(t[0]%12||12)+'시'+(t[1]?' '+t[1]+'분':'')},
     old(){const id=ls.get('simsimi-board');return id&&/^\w{22}$/.test(id)?'https://claude.ai/artifact/'+id:''},
