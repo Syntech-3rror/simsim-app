@@ -28,9 +28,51 @@ function setTheme(t){
   document.querySelector('meta[name=theme-color]').content=(theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark'?'#161413':'#ffffff';
   for(const b of $('th').children)b.setAttribute('aria-pressed',b.dataset.t===theme);
 }
-for(const b of $('th').children)b.onclick=()=>{setTheme(b.dataset.t);if(!db)return toast('연결이 안 돼서 이 폰에만 저장했어');save('meta/ui',()=>({theme})).catch(()=>toast('테마 저장이 안 됐어. 다시 눌러줘'))};
+// 테마와 분류 순서는 한 문서(meta/ui)에 같이 둔다. 순서를 바꾼 적이 없으면 cats를 적지 않는다
+let my=[];
+const saveUi=why=>{if(!db)return toast('연결이 안 돼서 저장 못 했어');save('meta/ui',()=>({theme,...(my.length?{cats:[...my]}:{})})).catch(()=>toast(why+' 저장이 안 됐어. 다시 해줘'))};
+for(const b of $('th').children)b.onclick=()=>{setTheme(b.dataset.t);saveUi('테마')};
 setTheme(theme);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>setTheme(theme));
+
+// ---- 분류 순서. 내가 정한 순서대로 두고, 그 뒤에 새로 생긴 분류는 기본 순서에서 바로 앞에 있던 분류 뒤에 끼운다
+function catOrder(){
+  const o=my.filter((c,i)=>CATS.includes(c)&&my.indexOf(c)===i);
+  if(o.length)CATS.forEach((c,i)=>{if(!o.includes(c))o.splice(i?o.indexOf(CATS[i-1])+1:0,0,c)});
+  return o.length?o:[...CATS];
+}
+let held=null;
+function drawOrder(){
+  if(held)return;const cs=catOrder(),had=document.activeElement?.closest?.('#ol li')?.dataset.c;
+  $('ol').replaceChildren(...cs.map((c,i)=>{const li=el('li'),h=el('button','hnd');li.dataset.c=c;h.setAttribute('aria-label',c+', '+(i+1)+'번째. 끌거나 위아래 화살표 키로 옮기기');h.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg>';li.append(el('span','',c),h);return li}));
+  if(had)[...$('ol').children].find(l=>l.dataset.c===had)?.lastChild.focus();
+  $('or').hidden=!my.length;
+}
+function keepOrder(o){my=o;drawTabs();drawOrder();saveUi('분류 순서')}
+{ // 손잡이를 누르면 그 줄이 떠서 손가락을 따라오고, 지나친 줄은 비켜 준다
+  const ol=$('ol'),items=()=>[...ol.children];let y=0,sy=0,from=0,to=0,hs=0,pid=0,raf=0,cy=0;
+  const move=()=>{
+    const d=cy-y+scrollY-sy,ls=items(),top=held.offsetTop,min=ls[0].offsetTop-top,max=ls.at(-1).offsetTop-top,v=Math.max(min,Math.min(max,d));
+    held.style.transform=`translateY(${v}px)`;to=Math.max(0,Math.min(ls.length-1,from+Math.round(v/hs)));
+    ls.forEach((l,i)=>{if(l!==held)l.style.transform=i>from&&i<=to?`translateY(${-hs}px)`:i<from&&i>=to?`translateY(${hs}px)`:''})};
+  const roll=()=>{if(!held)return;const s=cy<90?-8:cy>innerHeight-90?8:0;if(s){scrollBy(0,s);move()}raf=requestAnimationFrame(roll)};
+  const drop=ok=>{
+    if(!held)return;cancelAnimationFrame(raf);const h=held,ls=items(),o=ls.map(l=>l.dataset.c);held=null;h.classList.remove('up');ol.classList.remove('on');for(const l of ls)l.style.transform='';
+    if(ok&&to!==from){o.splice(to,0,...o.splice(from,1));keepOrder(o)}else drawOrder()};
+  ol.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('.hnd');if(!b||held||e.button)return;e.preventDefault();
+    held=b.parentNode;pid=e.pointerId;b.setPointerCapture(pid);from=to=items().indexOf(held);hs=held.offsetHeight;y=cy=e.clientY;sy=scrollY;
+    held.classList.add('up');ol.classList.add('on');navigator.vibrate?.(15);raf=requestAnimationFrame(roll)});
+  ol.addEventListener('pointermove',e=>{if(held&&e.pointerId===pid){cy=e.clientY;move()}});
+  ol.addEventListener('pointerup',e=>{if(e.pointerId===pid)drop(true)});
+  ol.addEventListener('pointercancel',e=>{if(e.pointerId===pid)drop(false)});
+  ol.addEventListener('contextmenu',e=>e.preventDefault());
+  ol.addEventListener('keydown',e=>{
+    const k=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0,li=e.target.closest('li');if(!k||!li||held)return;e.preventDefault();
+    const o=catOrder(),i=o.indexOf(li.dataset.c);if(!o[i+k])return;o.splice(i+k,0,...o.splice(i,1));keepOrder(o)});
+  $('goOrd').onclick=()=>location.hash='order';
+  $('or').onclick=()=>{keepOrder([]);toast('기본 순서로 되돌림')};
+}
 
 // ---- 목록
 const hhmm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
@@ -48,7 +90,7 @@ function visible(){
 const score=p=>{const v=S.rec[p.id]?.vote,m=v==='up'?1:v==='down'?-1:0;return p.up==null&&!m?null:(p.up||0)-(p.down||0)+m};
 function counts(){const m={};for(const c of shown())m[c.p]=(m[c.p]||0)+1;return m}
 function drawTabs(){
-  const has=new Set(posts().map(p=>p.cat)),names=['전체',...CATS,'탐색','북마크',...[...has].filter(c=>!CATS.includes(c)&&posts().some(p=>p.cat===c&&!p.ex))];
+  const has=new Set(posts().map(p=>p.cat)),names=['전체',...catOrder(),'탐색','북마크',...[...has].filter(c=>!CATS.includes(c)&&posts().some(p=>p.cat===c&&!p.ex))];
   const key=names.join()+tab;if($('tabs').dataset.k===key)return;$('tabs').dataset.k=key;
   $('tabs').replaceChildren(...names.map(n=>{const b=el('button','',n);b.setAttribute('aria-pressed',n===tab);b.onclick=()=>{tab=n;limit=40;drawList()};return b}));
 }
@@ -274,7 +316,7 @@ let pulling=false;
   const stop=()=>{t0=null;dir=0;d=0;sw.hidden=true};
   addEventListener('touchstart',e=>{
     stop();const t=e.touches[0];
-    if(e.touches.length>1||t.clientX>innerWidth-24||(visualViewport?.scale||1)>1.01||e.target.closest?.('#tabs,input,textarea,.drag'))return;
+    if(e.touches.length>1||t.clientX>innerWidth-24||(visualViewport?.scale||1)>1.01||e.target.closest?.('#tabs,input,textarea,.drag,.hnd'))return;
     t0={x:t.clientX,y:t.clientY,s:sel()}},{passive:true});
   addEventListener('touchmove',e=>{
     if(!t0)return;if(e.touches.length>1||pulling)return stop();
@@ -290,12 +332,12 @@ let pulling=false;
   addEventListener('touchcancel',stop,{passive:true});
 }
 function route(){
-  const h=location.hash.slice(1),v=h.startsWith('p-')?'vPost':h==='taste'?'vTaste':h==='mine'?'vMine':h==='set'?'vSet':'vList';
+  const h=location.hash.slice(1),v=h.startsWith('p-')?'vPost':h==='taste'?'vTaste':h==='mine'?'vMine':h==='set'?'vSet':h==='order'?'vOrd':'vList';
   if(!$('vList').hidden&&v!=='vList')scrollY0=scrollY;
-  for(const i of['vList','vPost','vTaste','vMine','vSet'])$(i).hidden=i!==v;
+  for(const i of['vList','vPost','vTaste','vMine','vSet','vOrd'])$(i).hidden=i!==v;
   $('re').hidden=v!=='vList';
   if(v==='vPost'){const id=h.slice(2);if(!S.ready.idx)return;if(!S.idx.has(id)){location.hash='list';return}if(cur!==id)scrollTo(0,0);openPost(id)}
-  else{cur=null;clearTimeout(readTimer);readTimer=0;retaste();if(v==='vList'){drawList();scrollTo(0,scrollY0)}else{if(v==='vTaste')drawTaste();else if(v==='vMine')drawMine();scrollTo(0,goalY)}}
+  else{cur=null;clearTimeout(readTimer);readTimer=0;retaste();if(v==='vList'){drawList();scrollTo(0,scrollY0)}else{if(v==='vTaste')drawTaste();else if(v==='vMine')drawMine();else if(v==='vOrd')drawOrder();scrollTo(0,goalY)}}
 }
 addEventListener('hashchange',()=>{visit();route()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
@@ -319,7 +361,7 @@ async function start(){
   db.collection('cmt').onSnapshot(s=>{for(const d of s.docChanges()){if(pend['cmt/'+d.doc.id])continue;if(d.type==='removed')S.cm.delete(d.doc.id);else S.cm.set(d.doc.id,{...clone(d.doc.data()),id:d.doc.id,fresh:S.cm.get(d.doc.id)?.fresh??d.doc.data().at>now()-6e4})}settle();refresh()},dead),
   db.doc('meta/taste').onSnapshot(s=>{if(!pend['meta/taste']&&s.exists)S.taste={hint:{},allow:{},wants:[],...clone(s.data())};retaste();ok('taste',s);refresh()},dead),
   db.doc('meta/skip').onSnapshot(s=>{if(!pend['meta/skip'])S.skip=s.exists?clone(s.data()):{};ok('skip',s)},dead),
-  db.doc('meta/ui').onSnapshot(s=>{if(!pend['meta/ui']&&s.exists)setTheme(s.data().theme)},()=>{})]};listen();
+  db.doc('meta/ui').onSnapshot(s=>{if(!pend['meta/ui']&&s.exists){const u=s.data();setTheme(u.theme);my=Array.isArray(u.cats)?u.cats.filter(c=>typeof c==='string'):[];drawTabs();drawOrder()}},()=>{})]};listen();
   S.ready.ai=true;
 }
 // ---- 연결: 통로 주소와 열쇠는 이 기기에만 저장한다

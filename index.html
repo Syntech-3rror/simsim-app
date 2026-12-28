@@ -75,6 +75,9 @@ form{display:flex;gap:8px;padding:6px 0 10px;align-items:flex-end}textarea{resiz
 #src{font-size:13px;color:var(--mut);padding-top:16px}#src a{color:var(--acc)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0}.chips>span,.chips>button{border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-size:15px;line-height:1.5}.chips>button{color:var(--red)}
 #th button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:56px;padding:0;border-radius:0;border-bottom:1px solid var(--line);text-align:left}#th button::after{content:"";box-sizing:border-box;width:22px;height:22px;border-radius:50%;border:2px solid var(--mut)}#th [aria-pressed=true]{font-weight:700}#th [aria-pressed=true]::after{border:7px solid var(--acc)}
+#goOrd{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:56px;padding:0;border-radius:0;border-bottom:1px solid var(--line);text-align:left}#goOrd::after{content:"";width:9px;height:9px;margin-right:6px;border:solid var(--mut);border-width:2px 2px 0 0;transform:rotate(45deg)}
+#ol{list-style:none;margin:0 0 12px;padding:0;position:relative}#ol li{display:flex;align-items:center;min-height:56px;border-bottom:1px solid var(--line);background:var(--bg);user-select:none;-webkit-user-select:none}#ol span{flex:1}#ol.on li:not(.up){transition:transform .15s}#ol li.up{position:relative;z-index:2;background:var(--soft);border-radius:10px;box-shadow:0 4px 16px #0005;padding-left:12px;border-color:transparent}
+.hnd{touch-action:none;cursor:grab;display:grid;place-items:center;width:56px;height:55px;padding:0;color:var(--mut);-webkit-touch-callout:none}.up .hnd{cursor:grabbing;color:var(--acc)}.hnd svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .p{color:var(--mut);font-size:15px;margin:10px 0}
 footer{font-size:13px;color:var(--mut);padding:24px 0 48px}
 #tabs{touch-action:pan-x pan-y pinch-zoom}html{overscroll-behavior:contain none}
@@ -84,7 +87,7 @@ main{position:relative}#vList.back{transition:transform .2s}
 header #re{display:grid;place-items:center;flex:none;width:44px;padding:0;margin-right:-10px}.spin svg{animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
 #sw{position:fixed;top:50%;left:0;width:48px;height:48px;margin-top:-24px;border-radius:50%;display:grid;place-items:center;background:var(--bg);color:var(--mut);border:1px solid var(--line);box-shadow:0 2px 10px #0003;pointer-events:none}#sw.fw{left:auto;right:0}#sw.fw svg{transform:scaleX(-1)}#sw.on{background:var(--top);border-color:var(--top);color:#fff}#sw svg{width:22px}
 #toast{position:fixed;left:16px;right:16px;bottom:20px;max-width:480px;margin:auto;background:#222;color:#fff;border:1px solid #666;border-radius:6px;padding:10px 16px;font-size:15px;text-align:center}
-@media(prefers-reduced-motion:reduce){#list .new,.spin svg{animation:none}#vList.back{transition:none}}
+@media(prefers-reduced-motion:reduce){#list .new,.spin svg{animation:none}#vList.back,#ol.on li:not(.up){transition:none}}
 header button{white-space:nowrap}@media(max-width:400px){header button:not(#home){padding-inline:6px}#home{font-size:19px}}@media(max-width:340px){#home{font-size:17px}header button:not(#home){font-size:13px;padding-inline:4px}}
 html{background:var(--bg)}body{padding-top:env(safe-area-inset-top,0px)}footer{padding-bottom:calc(48px + env(safe-area-inset-bottom,0px))}#toast{bottom:calc(20px + env(safe-area-inset-bottom,0px))}#setup{text-align:center;padding:48px 0}#setup img{width:112px;height:112px;border-radius:26px}#setup form,#cf{max-width:420px;margin:16px auto}body[data-setup] header button:not(#home),body[data-setup] #vList,body[data-setup] footer{display:none}#cb a{color:var(--acc)}#inst{display:block;width:100%;margin:12px 0}
 </style>
@@ -111,7 +114,8 @@ html{background:var(--bg)}body{padding-top:env(safe-area-inset-top,0px)}footer{p
 <h2>다른 글</h2><div class="nav" id="nav"></div>
 </section>
 <section id="vTaste" hidden><h1>내 취향</h1><div id="tb"></div></section>
-<section id="vSet" hidden><h1>설정</h1><h2 id="thh">테마</h2><div id="th" role="group" aria-labelledby="thh"><button data-t="light" aria-pressed="false">밝은 테마</button><button data-t="dark" aria-pressed="false">어두운 테마</button><button data-t="" aria-pressed="false">폰 설정 따라가기</button></div><h2>연결</h2><div id="cb"></div><button class="go" id="inst" hidden>앱으로 설치</button><details><summary class="p">다시 연결하기</summary><form id="cf"><input aria-label="연결 주소" placeholder="연결 주소 붙여넣기" autocomplete="off"><button class="go">연결</button></form></details></section>
+<section id="vSet" hidden><h1>설정</h1><h2 id="thh">테마</h2><div id="th" role="group" aria-labelledby="thh"><button data-t="light" aria-pressed="false">밝은 테마</button><button data-t="dark" aria-pressed="false">어두운 테마</button><button data-t="" aria-pressed="false">폰 설정 따라가기</button></div><h2>연결</h2><div id="cb"></div><button class="go" id="inst" hidden>앱으로 설치</button><details><summary class="p">다시 연결하기</summary><form id="cf"><input aria-label="연결 주소" placeholder="연결 주소 붙여넣기" autocomplete="off"><button class="go">연결</button></form></details><h2>목록</h2><button id="goOrd">분류 순서</button></section>
+<section id="vOrd" hidden><h1>분류 순서</h1><p class="p">오른쪽 손잡이를 꾹 누른 채 위아래로 끌면 옮겨져요. 바꾸면 바로 저장돼요. 전체는 늘 맨 앞, 탐색과 북마크는 맨 뒤예요.</p><ul id="ol"></ul><button class="retry" id="or" hidden>기본 순서로 되돌리기</button></section>
 <section id="vMine" hidden><h1>내 댓글</h1><div id="mb"></div></section>
 <footer>나 말고 댓글 다는 사람은 모두 AI예요. 글쓴이, 조회수, 추천수, 처음부터 달린 댓글도 꾸민 거예요. 다만 커뮤니티 글의 조회수와 추천수, '원본 댓글'은 원본에서 가져왔고, 댓글 문장은 뜻만 살려 새로 썼어요. 사진과 게임 화면은 바로 아래에 출처를 적어요. 게임 글에 넣은 건 실제 게임 화면이에요. 출처가 없는 그림은 코드로 그린 거예요.</footer>
 </main>
