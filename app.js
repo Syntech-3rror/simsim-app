@@ -133,7 +133,7 @@ async function openPost(id){
   if(!p){const b=el('button','retry','글을 못 불러옴, 다시 시도');b.onclick=()=>openPost(id);$('body').replaceChildren(b);return}
   $('body').replaceChildren(...p.body.map(block).filter(Boolean));
   const s=$('src');s.replaceChildren();if(p.src.length){s.append('출처: ');p.src.forEach((x,i)=>{if(i)s.append(', ');s.append(x.u?link(x.u,x.t):x.t)})}
-  drawHead();drawComments();endSeen.unobserve($('end'));endSeen.observe($('end'));
+  drawHead();drawComments();endSeen.unobserve($('mk'));endSeen.observe($('mk'));
   if(goalY){scrollTo(0,goalY);goalY=0}
   if(toComments){toComments=false;$('ch').scrollIntoView()}
 }
@@ -151,9 +151,11 @@ function drawNav(){
   const a=el('a');a.href='#list';a.append(el('span','','목록'),el('b','','글 목록으로'));n.append(a);
 }
 function markRead(id){if(S.rec[id]?.read)return;setRec(id,{read:now()});retaste();pump()}
-// 글 끝까지 내렸고, 연 지 5초는 지나야 읽은 것으로 친다.
+// 본문 마지막 줄까지 내렸고(추천 버튼까지 안 내려도 됨), 연 지 5초는 지나야 읽은 것으로 친다.
 function checkRead(){const id=cur;if(!atEnd||!id||readTimer)return;const left=opened+5000-now();if(left<=0)markRead(id);else readTimer=setTimeout(()=>{readTimer=0;if(cur===id)markRead(id)},left)}
-const endSeen=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&cur&&S.posts.has(cur)){atEnd=true;checkRead()}},{threshold:.3});
+const endSeen=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&cur&&S.posts.has(cur)){atEnd=true;checkRead()}},{rootMargin:'0px 0px 48px 0px'});
+// 사진이 늦게 떠서 끝이 아래로 밀리면, 안 내린 글을 끝까지 본 것으로 치지 않는다
+$('body').addEventListener('load',()=>{if(atEnd&&scrollY<1&&$('mk').getBoundingClientRect().top>innerHeight+48){atEnd=false;clearTimeout(readTimer);readTimer=0}},true);
 const cmSeen=new IntersectionObserver(es=>{cmVisible=es[es.length-1].isIntersecting;markSeen()});cmSeen.observe($('typing'));cmSeen.observe($('ch'));
 function markSeen(){if(!cur||!cmVisible||$('vPost').hidden||document.hidden)return;const seen=S.rec[cur]?.seen||0;if(shown().some(c=>c.p===cur&&!c.me&&c.at>seen)){setRec(cur,{seen:now()});drawBadge()}}
 for(const v of['up','down'])$(v).onclick=()=>{
