@@ -78,8 +78,9 @@ const simsim=(()=>{
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()<watchEnd)sync().catch(()=>{}).finally(()=>watch(0))});
 
   // 화면 코드가 쓰는 db 모양
-  const snap=(p,v)=>({id:p.split('/')[1],exists:!!v,data:()=>v&&v.d});
-  const colDocs=n=>[...mem].filter(([p])=>p.startsWith(n+'/')).map(([p,v])=>snap(p,v));
+  const gone=v=>!!v?.d?.gone; // 게시판에서 지운 글
+  const snap=(p,v)=>({id:p.split('/')[1],exists:!!v&&!gone(v),data:()=>v&&v.d});
+  const colDocs=n=>[...mem].filter(([p,v])=>p.startsWith(n+'/')&&!gone(v)).map(([p,v])=>snap(p,v));
   function listen(match,make,cb){const s={match,fire:ps=>cb(make(ps))};subs.add(s);queueMicrotask(()=>cb(make(null)));return()=>subs.delete(s)}
   const db={
     doc:p=>({
@@ -88,7 +89,7 @@ const simsim=(()=>{
       onSnapshot:cb=>listen(q=>q===p,()=>({...snap(p,mem.get(p)),metadata:{fromCache:false}}),cb)}),
     collection:n=>({
       get:async()=>{const t=busy;if(t)await t.catch(()=>{});lastFull=0;await sync();return{docs:colDocs(n),metadata:{fromCache:false}}},
-      onSnapshot:cb=>listen(q=>q.startsWith(n+'/'),ps=>({docChanges:()=>(ps?ps.map(p=>snap(p,mem.get(p))):colDocs(n)).map(doc=>({type:'modified',doc})),metadata:{fromCache:false}}),cb)})};
+      onSnapshot:cb=>listen(q=>q.startsWith(n+'/'),ps=>({docChanges:()=>(ps?ps.map(p=>snap(p,mem.get(p))):colDocs(n)).map(doc=>({type:doc.exists?'modified':'removed',doc})),metadata:{fromCache:false}}),cb)})};
 
   // 이미지: 기기에 있으면 바로, 아직 안 왔으면 올 때까지 기다린다
   const waiting=new Map,urls=new Map;
