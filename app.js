@@ -100,6 +100,7 @@ function drawStat(){
   const a=el('span');a.append('안 읽은 글 ',el('b','',n.unread+'개'));s.append(a);
   if(gen)s.append(el('span','',gen));
   if(simsim.state==='key'){const b=el('button','retry','연결이 풀림, 다시 연결');b.onclick=()=>location.hash='set';s.append(b)}
+  else if(simsim.phase)s.append(el('span','',simsim.phase==='get'?'바뀐 글 받는 중…':'바뀐 글 확인 중…'));
   else if(simsim.state==='off')s.append(el('span','','오프라인, 저장된 글 보는 중'));
   else if(n.need)s.append(el('span','','다음 보충 '+simsim.next()));
 }
